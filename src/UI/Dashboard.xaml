@@ -1,0 +1,359 @@
+<Window x:Class="ThinkSystemFans.Dashboard" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="ThinkSystem Fans" Width="1120" Height="820" MinWidth="940" MinHeight="700"
+ Icon="/assets/Fan.ico" WindowStartupLocation="CenterScreen" Background="#F1F5F8" Foreground="#152F46" FontFamily="Segoe UI" FontSize="14">
+ <Window.Resources>
+  <Style TargetType="Button">
+   <Setter Property="Foreground" Value="White"/><Setter Property="Background" Value="#096E71"/>
+   <Setter Property="Padding" Value="16,10"/><Setter Property="FontWeight" Value="SemiBold"/>
+   <Setter Property="Cursor" Value="Hand"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+    <Border Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+     <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+    </Border>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsMouseOver" Value="True"><Setter Property="Opacity" Value=".83"/></Trigger>
+     <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".4"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style x:Key="Card" TargetType="Border">
+   <Setter Property="Background" Value="White"/><Setter Property="CornerRadius" Value="12"/>
+   <Setter Property="Padding" Value="20,16"/><Setter Property="Margin" Value="6"/>
+   <Setter Property="BorderBrush" Value="#DFE7ED"/><Setter Property="BorderThickness" Value="1"/>
+  </Style>
+  <Style x:Key="Heading" TargetType="TextBlock">
+   <Setter Property="FontSize" Value="18"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Margin" Value="0,0,0,12"/>
+  </Style>
+  <Style x:Key="Metric" TargetType="TextBlock">
+   <Setter Property="FontSize" Value="28"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Foreground" Value="#086C70"/>
+  </Style>
+  <Style TargetType="DataGrid">
+   <Setter Property="IsReadOnly" Value="True"/><Setter Property="AutoGenerateColumns" Value="False"/>
+   <Setter Property="HeadersVisibility" Value="Column"/><Setter Property="GridLinesVisibility" Value="None"/>
+   <Setter Property="MinRowHeight" Value="33"/><Setter Property="BorderThickness" Value="0"/><Setter Property="Background" Value="White"/>
+   <Setter Property="AlternatingRowBackground" Value="#F5F8FA"/><Setter Property="Foreground" Value="#203B51"/>
+   <Setter Property="CellStyle"><Setter.Value><Style TargetType="DataGridCell"><Setter Property="VerticalContentAlignment" Value="Center"/>
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="DataGridCell"><Border Padding="6,0" Background="{TemplateBinding Background}"><ContentPresenter VerticalAlignment="Center"/></Border></ControlTemplate></Setter.Value></Setter>
+   </Style></Setter.Value></Setter>
+  </Style>
+  <Style TargetType="DataGridColumnHeader"><Setter Property="Background" Value="#E9F0F4"/><Setter Property="Foreground" Value="#496177"/><Setter Property="Padding" Value="6,7"/></Style>
+  <Style TargetType="ComboBox"><Setter Property="Padding" Value="7,5"/><Setter Property="MinWidth" Value="110"/></Style>
+ </Window.Resources>
+ <DockPanel Background="#F1F5F8">
+  <Border DockPanel.Dock="Top" Background="#112E43" Padding="28,18">
+   <DockPanel>
+    <Button DockPanel.Dock="Right" Name="Restore" Click="OnRestore" Content="Restore XCC automatic" Background="#A63F32" IsEnabled="False"/>
+    <Button DockPanel.Dock="Right" Name="Arm" Click="OnArm" Content="Adaptive Fan Control" IsEnabled="False" Margin="0,0,10,0" Background="#087976" ToolTipService.ShowOnDisabled="True"/>
+    <StackPanel DockPanel.Dock="Right" Margin="0,0,18,0" VerticalAlignment="Center">
+     <TextBlock Name="Mode" Foreground="#64E1C6" FontWeight="SemiBold" HorizontalAlignment="Right"/>
+     <TextBlock Name="Stamp" Foreground="#C2D5E3" FontSize="12"/>
+    </StackPanel>
+    <StackPanel><TextBlock Name="PlatformLabel" Foreground="#88D7D6" FontSize="12" FontWeight="Bold" Text="Detecting server…" TextTrimming="CharacterEllipsis"/>
+     <TextBlock Foreground="White" FontSize="23" FontWeight="SemiBold" Text="ThinkSystem Fans"/></StackPanel>
+   </DockPanel>
+  </Border>
+  <DockPanel DockPanel.Dock="Bottom" Margin="28,8,28,16">
+   <Button Name="Elevate" DockPanel.Dock="Right" Margin="12,0,0,0" Visibility="Collapsed" Click="RestartElevated" Content="Run as administrator"/>
+   <TextBlock Name="Notice" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="#794717" Text="Discovering sensors…"/>
+  </DockPanel>
+  <DockPanel Margin="18,10,18,0">
+   <UniformGrid DockPanel.Dock="Top" Columns="6">
+    <UniformGrid.Resources>
+     <Style TargetType="StackPanel"><Setter Property="VerticalAlignment" Value="Center"/></Style>
+     <Style TargetType="TextBlock"><Setter Property="FontSize" Value="13"/></Style>
+    </UniformGrid.Resources>
+    <Border Style="{StaticResource Card}"><StackPanel><TextBlock Text="Hottest CPU"/><TextBlock Style="{StaticResource Metric}" Name="Cpu"/><TextBlock Name="CpuDetail" Foreground="#496177" FontSize="12"/></StackPanel></Border>
+    <Border Style="{StaticResource Card}"><StackPanel><TextBlock Text="Hottest DIMM"/><TextBlock Style="{StaticResource Metric}" Name="Dimm"/><TextBlock Name="DimmDetail" Foreground="#496177" FontSize="12"/></StackPanel></Border>
+    <Border Style="{StaticResource Card}"><StackPanel><TextBlock Text="Hottest SSD"/><TextBlock Style="{StaticResource Metric}" Name="Ssd"/><TextBlock Name="SsdDetail" Foreground="#496177" FontSize="12"/></StackPanel></Border>
+    <Border Style="{StaticResource Card}"><StackPanel><TextBlock Text="Hottest HDD"/><TextBlock Style="{StaticResource Metric}" Name="Hdd"/><TextBlock Name="HddDetail" Foreground="#496177" FontSize="12"/></StackPanel></Border>
+    <Border Style="{StaticResource Card}"><StackPanel><TextBlock Text="Cooling status"/><Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left"><TextBlock Style="{StaticResource Metric}" FontSize="22" Name="Goal" Text="Waiting"/></Viewbox></StackPanel></Border>
+    <Border Style="{StaticResource Card}"><StackPanel><TextBlock Text="Requested duty"/><TextBlock Style="{StaticResource Metric}" Name="Duty"/></StackPanel></Border>
+   </UniformGrid>
+   <DockPanel DockPanel.Dock="Top" Margin="6,7">
+    <Button DockPanel.Dock="Right" Name="ExitButton" Click="OnExit" Content="Exit" Background="#476175" Padding="16,7"/>
+    <StackPanel Orientation="Horizontal">
+     <Button Name="Overview" Content="Dashboard" Click="Switch" Padding="16,7"/>
+     <Button Name="Profiles" Content="Profiles" Click="Switch" Padding="16,7" Margin="8,0"/>
+     <Button Name="Edit" Content="Settings" Click="Switch" Padding="16,7"/>
+    </StackPanel>
+   </DockPanel>
+   <Grid>
+   <Grid Name="MainPanel">
+    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+    <Grid>
+     <Grid.Resources>
+      <DataTemplate x:Key="TemperatureTable">
+     <DataGrid ItemsSource="{Binding}" SizeChanged="FitColumns" SelectionMode="Single" SelectedValuePath="Key"
+        SelectionChanged="SelectSensor" Loaded="GridReady" FontSize="13">
+      <DataGrid.Resources>
+       <SolidColorBrush x:Key="{x:Static SystemColors.HighlightBrushKey}" Color="#E0F0F5"/>
+       <SolidColorBrush x:Key="{x:Static SystemColors.HighlightTextBrushKey}" Color="#203B51"/>
+       <SolidColorBrush x:Key="{x:Static SystemColors.InactiveSelectionHighlightBrushKey}" Color="#D9F0EF"/>
+       <SolidColorBrush x:Key="{x:Static SystemColors.InactiveSelectionHighlightTextBrushKey}" Color="#103D47"/>
+      </DataGrid.Resources>
+      <DataGrid.RowStyle><Style TargetType="DataGridRow"><Setter Property="ToolTip" Value="{Binding Detail}"/></Style></DataGrid.RowStyle>
+      <DataGrid.Columns>
+      <DataGridTextColumn Header="Sensor" Binding="{Binding Name}" Width="150">
+       <DataGridTextColumn.ElementStyle>
+        <Style TargetType="TextBlock">
+         <Setter Property="TextWrapping" Value="Wrap"/>
+         <Setter Property="Padding" Value="0,4"/>
+        </Style>
+       </DataGridTextColumn.ElementStyle>
+      </DataGridTextColumn>
+      <DataGridTextColumn Binding="{Binding Current}" Width="68"><DataGridTextColumn.Header><TextBlock Text="Current&#10;Temp" FontSize="12" FontWeight="SemiBold"/></DataGridTextColumn.Header>
+       <DataGridTextColumn.ElementStyle>
+        <Style TargetType="TextBlock">
+         <Setter Property="Foreground" Value="{Binding NowStyle.Ink}"/>
+         <Setter Property="ToolTip" Value="{Binding NowStyle.Hint}"/>
+         <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+       </DataGridTextColumn.ElementStyle>
+      </DataGridTextColumn>
+      <DataGridTextColumn Binding="{Binding Warm}" Width="60"><DataGridTextColumn.Header><TextBlock Text="Warm&#10;Temp" FontSize="12" FontWeight="SemiBold"/></DataGridTextColumn.Header>
+       <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="Foreground" Value="#C04132"/></Style></DataGridTextColumn.ElementStyle>
+      </DataGridTextColumn>
+      <DataGridTextColumn Binding="{Binding Hot}" Width="54"><DataGridTextColumn.Header><TextBlock Text="Hot&#10;Temp" FontSize="12" FontWeight="SemiBold"/></DataGridTextColumn.Header>
+       <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="Foreground" Value="#87001F"/></Style></DataGridTextColumn.ElementStyle>
+      </DataGridTextColumn>
+     </DataGrid.Columns></DataGrid>
+      </DataTemplate>
+     </Grid.Resources>
+    <Border Style="{StaticResource Card}">
+     <TabControl Name="TemperatureTabs" SelectionChanged="ChangeTab" SelectedIndex="0" AutomationProperties.Name="Temperatures">
+      <TabControl.Template>
+       <ControlTemplate TargetType="TabControl">
+        <DockPanel>
+         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" TextElement.FontSize="12" TextElement.FontWeight="SemiBold">
+           <TextBlock Foreground="#086C70" Text="Good"/>
+           <TextBlock Foreground="#C04132" Text="Warm" Margin="14,0"/>
+           <TextBlock Foreground="#87001F" Text="Hot"/>
+          </StackPanel>
+          <TabPanel IsItemsHost="True" KeyboardNavigation.TabIndex="1"/>
+         </DockPanel>
+         <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent"/>
+        </DockPanel>
+       </ControlTemplate>
+      </TabControl.Template>
+      <TabControl.ItemContainerStyle>
+       <Style TargetType="TabItem">
+        <Setter Property="Foreground" Value="#496177"/>
+        <Setter Property="Template">
+         <Setter.Value>
+          <ControlTemplate TargetType="TabItem">
+           <Border Name="Tab" Background="Transparent" BorderThickness="0,0,0,3" Padding="8,2,8,6" Margin="0,0,10,0">
+            <ContentPresenter ContentSource="Header" TextElement.FontSize="16" TextElement.FontWeight="SemiBold"/>
+           </Border>
+           <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Tab" Property="Background" Value="#F1F6F8"/></Trigger>
+            <Trigger Property="IsSelected" Value="True">
+             <Setter Property="Foreground" Value="#086C70"/>
+             <Setter TargetName="Tab" Property="BorderBrush" Value="#086C70"/>
+            </Trigger>
+           </ControlTemplate.Triggers>
+          </ControlTemplate>
+         </Setter.Value>
+        </Setter>
+       </Style>
+      </TabControl.ItemContainerStyle>
+      <TabItem Header="Main"><ContentPresenter Name="Temps" ContentTemplate="{StaticResource TemperatureTable}"/></TabItem>
+      <TabItem Header="Drives"><ContentPresenter Name="DriveTemps" ContentTemplate="{StaticResource TemperatureTable}"/></TabItem>
+     </TabControl>
+    </Border>
+    </Grid>
+    <Grid Grid.Column="1"><Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="1.18*"/></Grid.RowDefinitions>
+     <Border Style="{StaticResource Card}"><DockPanel>
+      <TextBlock DockPanel.Dock="Top" Style="{StaticResource Heading}" Text="Fan feedback"/>
+      <DataGrid Name="Fans" SelectionMode="Single" SelectedValuePath="Key" SelectionChanged="SelectSensor" SizeChanged="FitColumns"><DataGrid.Columns>
+       <DataGridTextColumn Header="Fan" Binding="{Binding Name}" Width="150">
+        <DataGridTextColumn.ElementStyle>
+         <Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="Padding" Value="0,4"/></Style>
+        </DataGridTextColumn.ElementStyle>
+       </DataGridTextColumn>
+       <DataGridTextColumn Header="Requested" Binding="{Binding Requested}" Width="94"/>
+       <DataGridTextColumn Header="Measured" Binding="{Binding Current}" Width="100"/>
+       <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="74"/>
+      </DataGrid.Columns></DataGrid>
+     </DockPanel></Border>
+     <Border Grid.Row="1" Style="{StaticResource Card}"><DockPanel>
+      <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+       <ComboBox DockPanel.Dock="Right" Name="Range" SelectionChanged="Redraw" SelectedIndex="0"><ComboBoxItem>Last hour</ComboBoxItem><ComboBoxItem>24 hours</ComboBoxItem><ComboBoxItem Name="AllHistory">7 days</ComboBoxItem></ComboBox>
+       <StackPanel Margin="0,0,10,0">
+        <TextBlock Text="History" FontSize="18" FontWeight="SemiBold"/>
+        <TextBlock Name="HistorySensor" Text="Select a sensor or fan" TextTrimming="CharacterEllipsis" Foreground="#096E71" FontWeight="SemiBold" FontSize="13"/>
+       </StackPanel>
+      </DockPanel>
+      <Canvas Name="Plot" SizeChanged="Redraw" ClipToBounds="True"/>
+     </DockPanel></Border>
+    </Grid>
+   </Grid>
+   <Border Name="ProfileEditor" Style="{StaticResource Card}" Visibility="Collapsed">
+    <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel>
+     <TextBlock Style="{StaticResource Heading}" Text="Temperature profiles"/>
+     <TextBlock TextWrapping="Wrap" Text="Set the Warm and Hot temperatures for each sensor type. All devices of the same type share these thresholds."/>
+     <Grid Margin="0,12">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="1.2*"/><ColumnDefinition Width="36"/><ColumnDefinition/></Grid.ColumnDefinitions>
+      <StackPanel>
+       <UniformGrid Columns="3" Background="#E8F0F5" Height="34" TextElement.FontWeight="SemiBold">
+        <TextBlock Text="Sensor type" VerticalAlignment="Center" Margin="12,0"/>
+        <TextBlock Text="Warm (°C)" Foreground="#C04132" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+        <TextBlock Text="Hot (°C)" Foreground="#87001F" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+       </UniformGrid>
+       <UniformGrid Name="ProfileRows" Columns="3">
+        <UniformGrid.Resources>
+         <Style TargetType="TextBox">
+          <Setter Property="HorizontalContentAlignment" Value="Center"/>
+          <Setter Property="VerticalContentAlignment" Value="Center"/>
+          <Setter Property="Foreground" Value="#152F46"/>
+          <Setter Property="BorderBrush" Value="#BCCED9"/>
+          <Setter Property="Height" Value="28"/>
+          <Setter Property="Margin" Value="12,2"/>
+         </Style>
+        </UniformGrid.Resources>
+       </UniformGrid>
+      </StackPanel>
+      <StackPanel Grid.Column="2">
+       <TextBlock Style="{StaticResource Heading}" Text="How thresholds work"/>
+       <TextBlock TextWrapping="Wrap" Margin="0,0,0,12"><Bold Foreground="#C04132">Warm&#160;&#160;</Bold>At this temperature, adaptive control starts increasing fan speed after the wait set in Settings.</TextBlock>
+       <TextBlock TextWrapping="Wrap" Margin="0,0,0,12"><Bold Foreground="#87001F">Hot&#160;&#160;</Bold>Fans go to 100% immediately. If still Hot after the recovery delay in Settings, the app requests an XCC restart.</TextBlock>
+       <TextBlock TextWrapping="Wrap" Margin="0,0,0,12"><Bold>Exhaust&#160;&#160;</Bold>These thresholds only change dashboard colors. Exhaust never controls fan speed.</TextBlock>
+       <TextBlock TextWrapping="Wrap" Foreground="#496177" Text="Use whole degrees from 1 to 125. Warm must be lower than Hot. Saved changes apply to adaptive control on the next reading."/>
+       <TextBlock Name="ProfileError" TextWrapping="Wrap" Margin="0,12,0,0" Foreground="#87001F" FontWeight="SemiBold"/>
+      </StackPanel>
+     </Grid>
+     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+      <Button Name="SaveProfiles" Content="Save profiles" Click="SaveProfileChanges"/>
+      <Button Content="Reset defaults" Click="ResetProfiles" Background="#476175" Margin="10,0"/>
+      <Button Content="Discard changes" Click="DiscardProfiles" Background="#476175"/>
+     </StackPanel>
+    </StackPanel></ScrollViewer>
+   </Border>
+   <Border Name="Editor" Style="{StaticResource Card}" Visibility="Collapsed">
+    <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel>
+     <Grid Margin="0,0,0,8" UseLayoutRounding="True">
+      <Grid.Resources>
+       <Style TargetType="Slider">
+        <Setter Property="IsSnapToTickEnabled" Value="True"/>
+        <Setter Property="IsMoveToPointEnabled" Value="True"/>
+       </Style>
+      </Grid.Resources>
+      <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="36"/><ColumnDefinition/></Grid.ColumnDefinitions>
+      <Grid.RowDefinitions>
+       <RowDefinition Height="Auto"/>
+       <RowDefinition Height="Auto"/>
+       <RowDefinition Height="Auto"/>
+       <RowDefinition Height="Auto"/>
+       <RowDefinition Height="Auto"/>
+       <RowDefinition Height="Auto"/>
+       <RowDefinition Height="Auto"/>
+       <RowDefinition Height="Auto"/>
+       <RowDefinition Height="Auto"/>
+       <RowDefinition Height="Auto"/>
+       <RowDefinition Height="Auto"/>
+       <RowDefinition Height="Auto"/>
+       <RowDefinition Height="Auto"/>
+      </Grid.RowDefinitions>
+      <TextBlock Grid.Row="0" Grid.Column="0" Text="Fan response" Style="{StaticResource Heading}"/>
+      <TextBlock Grid.Row="1" Grid.Column="0" Name="FloorLabel" FontWeight="SemiBold">
+       <TextBlock.ToolTip><TextBlock MaxWidth="320" TextWrapping="Wrap" Text="The lowest fan duty adaptive control can request. Startup uses the higher of this value and the last saved duty. Below 20%, fans may stall."/></TextBlock.ToolTip>
+      </TextBlock>
+      <DockPanel Grid.Row="2" Grid.Column="0" Margin="0,3,0,14" TextElement.Foreground="#496177" TextElement.FontSize="12">
+        <TextBlock DockPanel.Dock="Left" VerticalAlignment="Center" Width="44" Text="{Binding ElementName=Floor, Path=Minimum, StringFormat='{}{0}%'}"/>
+        <TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" TextAlignment="Right" Width="54" Text="{Binding ElementName=Floor, Path=Maximum, StringFormat='{}{0}%'}"/>
+        <Slider Name="Floor" Minimum="0" Maximum="100" TickFrequency="1" SmallChange="1" ValueChanged="Adjust" AutomationProperties.LabeledBy="{Binding ElementName=FloorLabel}"/>
+      </DockPanel>
+      <TextBlock Grid.Row="3" Grid.Column="0" Name="MarginLabel" FontWeight="SemiBold">
+       <TextBlock.ToolTip><TextBlock MaxWidth="320" TextWrapping="Wrap" Text="How far below Warm all control temperatures must be before the cool timer starts. With Warm at 40 °C and a 2 °C margin, 39 °C holds the speed and 38 °C allows cooling time to count."/></TextBlock.ToolTip>
+      </TextBlock>
+      <DockPanel Grid.Row="4" Grid.Column="0" Margin="0,3,0,14" TextElement.Foreground="#496177" TextElement.FontSize="12">
+        <TextBlock DockPanel.Dock="Left" VerticalAlignment="Center" Width="44" Text="{Binding ElementName=CoolingMargin, Path=Minimum, StringFormat='{}{0} °C'}"/>
+        <TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" TextAlignment="Right" Width="54" Text="{Binding ElementName=CoolingMargin, Path=Maximum, StringFormat='{}{0} °C'}"/>
+        <Slider Name="CoolingMargin" Minimum="0" Maximum="10" TickFrequency="1" SmallChange="1" ValueChanged="Adjust" AutomationProperties.LabeledBy="{Binding ElementName=MarginLabel}"/>
+      </DockPanel>
+      <TextBlock Grid.Row="5" Grid.Column="0" Name="WaitLabel" FontWeight="SemiBold">
+       <TextBlock.ToolTip><TextBlock MaxWidth="320" TextWrapping="Wrap" Text="All control temperatures must stay below Warm by the cooling margin for this long before each reduction. Moving closer to Warm restarts the timer."/></TextBlock.ToolTip>
+      </TextBlock>
+      <DockPanel Grid.Row="6" Grid.Column="0" Margin="0,3,0,14" TextElement.Foreground="#496177" TextElement.FontSize="12">
+        <TextBlock DockPanel.Dock="Left" VerticalAlignment="Center" Width="44" Text="{Binding ElementName=WaitMinutes, Path=Minimum, StringFormat='{}{0} min'}"/>
+        <TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" TextAlignment="Right" Width="54" Text="{Binding ElementName=WaitMinutes, Path=Maximum, StringFormat='{}{0} min'}"/>
+        <Slider Name="WaitMinutes" Minimum="1" Maximum="60" TickFrequency="1" SmallChange="1" ValueChanged="Adjust" AutomationProperties.LabeledBy="{Binding ElementName=WaitLabel}"/>
+      </DockPanel>
+      <TextBlock Grid.Row="7" Grid.Column="0" Name="ReduceLabel" FontWeight="SemiBold">
+       <TextBlock.ToolTip><TextBlock MaxWidth="320" TextWrapping="Wrap" Text="How much duty drops after each cool period. A 5% reduction takes 40% to 35%, stopping at the minimum duty."/></TextBlock.ToolTip>
+      </TextBlock>
+      <DockPanel Grid.Row="8" Grid.Column="0" Margin="0,3,0,14" TextElement.Foreground="#496177" TextElement.FontSize="12">
+        <TextBlock DockPanel.Dock="Left" VerticalAlignment="Center" Width="44" Text="{Binding ElementName=ReduceStep, Path=Minimum, StringFormat='{}{0}%'}"/>
+        <TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" TextAlignment="Right" Width="54" Text="{Binding ElementName=ReduceStep, Path=Maximum, StringFormat='{}{0}%'}"/>
+        <Slider Name="ReduceStep" Minimum="1" Maximum="100" TickFrequency="1" SmallChange="1" ValueChanged="Adjust" AutomationProperties.LabeledBy="{Binding ElementName=ReduceLabel}"/>
+      </DockPanel>
+      <TextBlock Grid.Row="9" Grid.Column="0" Name="DelayLabel" FontWeight="SemiBold">
+       <TextBlock.ToolTip><TextBlock MaxWidth="320" TextWrapping="Wrap" Text="How long to wait after startup or a duty change before raising fan speed for a Warm reading. Hot readings bypass this wait."/></TextBlock.ToolTip>
+      </TextBlock>
+      <DockPanel Grid.Row="10" Grid.Column="0" Margin="0,3,0,14" TextElement.Foreground="#496177" TextElement.FontSize="12">
+        <TextBlock DockPanel.Dock="Left" VerticalAlignment="Center" Width="44" Text="{Binding ElementName=WaitSeconds, Path=Minimum, StringFormat='{}{0} s'}"/>
+        <TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" TextAlignment="Right" Width="54" Text="{Binding ElementName=WaitSeconds, Path=Maximum, StringFormat='{}{0} s'}"/>
+        <Slider Name="WaitSeconds" Minimum="10" Maximum="600" TickFrequency="10" SmallChange="10" ValueChanged="Adjust" AutomationProperties.LabeledBy="{Binding ElementName=DelayLabel}"/>
+      </DockPanel>
+      <TextBlock Grid.Row="11" Grid.Column="0" Name="StepLabel" FontWeight="SemiBold">
+       <TextBlock.ToolTip><TextBlock MaxWidth="320" TextWrapping="Wrap" Text="How much duty increases when a sensor is still Warm after the wait. A 5% increase takes 40% to 45%, up to 100%."/></TextBlock.ToolTip>
+      </TextBlock>
+      <DockPanel Grid.Row="12" Grid.Column="0" Margin="0,3,0,2" TextElement.Foreground="#496177" TextElement.FontSize="12">
+        <TextBlock DockPanel.Dock="Left" VerticalAlignment="Center" Width="44" Text="{Binding ElementName=RaiseStep, Path=Minimum, StringFormat='{}{0}%'}"/>
+        <TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" TextAlignment="Right" Width="54" Text="{Binding ElementName=RaiseStep, Path=Maximum, StringFormat='{}{0}%'}"/>
+        <Slider Name="RaiseStep" Minimum="1" Maximum="100" TickFrequency="1" SmallChange="1" ValueChanged="Adjust" AutomationProperties.LabeledBy="{Binding ElementName=StepLabel}"/>
+      </DockPanel>
+      <TextBlock Grid.Row="0" Grid.Column="2" Text="Monitoring and recovery" Style="{StaticResource Heading}"/>
+      <TextBlock Grid.Row="1" Grid.Column="2" Name="PollLabel" FontWeight="SemiBold">
+       <TextBlock.ToolTip><TextBlock MaxWidth="320" TextWrapping="Wrap" Text="How often the app reads temperatures and fan speeds. Shorter intervals detect changes sooner and query the hardware more often."/></TextBlock.ToolTip>
+      </TextBlock>
+      <DockPanel Grid.Row="2" Grid.Column="2" Margin="0,3,0,14" TextElement.Foreground="#496177" TextElement.FontSize="12">
+        <TextBlock DockPanel.Dock="Left" VerticalAlignment="Center" Width="44" Text="{Binding ElementName=Poll, Path=Minimum, StringFormat='{}{0} s'}"/>
+        <TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" TextAlignment="Right" Width="54" Text="{Binding ElementName=Poll, Path=Maximum, StringFormat='{}{0} s'}"/>
+        <Slider Name="Poll" Minimum="5" Maximum="60" TickFrequency="1" SmallChange="1" ValueChanged="Adjust" AutomationProperties.LabeledBy="{Binding ElementName=PollLabel}"/>
+      </DockPanel>
+      <TextBlock Grid.Row="3" Grid.Column="2" Name="ConfirmLabel" FontWeight="SemiBold">
+       <TextBlock.ToolTip><TextBlock MaxWidth="320" TextWrapping="Wrap" Text="One sensor must stay Warm for this long before speed can increase. The wait between increases runs at the same time. Set to 0 to skip confirmation. Hot readings always trigger 100% immediately."/></TextBlock.ToolTip>
+      </TextBlock>
+      <DockPanel Grid.Row="4" Grid.Column="2" Margin="0,3,0,14" TextElement.Foreground="#496177" TextElement.FontSize="12">
+        <TextBlock DockPanel.Dock="Left" VerticalAlignment="Center" Width="44" Text="{Binding ElementName=WarmTime, Path=Minimum, StringFormat='{}{0} s'}"/>
+        <TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" TextAlignment="Right" Width="54" Text="{Binding ElementName=WarmTime, Path=Maximum, StringFormat='{}{0} s'}"/>
+        <Slider Name="WarmTime" Minimum="0" Maximum="300" TickFrequency="1" SmallChange="1" ValueChanged="Adjust" AutomationProperties.LabeledBy="{Binding ElementName=ConfirmLabel}"/>
+      </DockPanel>
+      <TextBlock Grid.Row="5" Grid.Column="2" Name="WatchdogLabel" FontWeight="SemiBold">
+       <TextBlock.ToolTip><TextBlock MaxWidth="320" TextWrapping="Wrap" Text="If the controller stops sending heartbeats for this long, the watchdog requests an XCC restart. Set this at least 10 seconds above the polling interval."/></TextBlock.ToolTip>
+      </TextBlock>
+      <DockPanel Grid.Row="6" Grid.Column="2" Margin="0,3,0,14" TextElement.Foreground="#496177" TextElement.FontSize="12">
+        <TextBlock DockPanel.Dock="Left" VerticalAlignment="Center" Width="44" Text="{Binding ElementName=WatchdogTime, Path=Minimum, StringFormat='{}{0} s'}"/>
+        <TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" TextAlignment="Right" Width="54" Text="{Binding ElementName=WatchdogTime, Path=Maximum, StringFormat='{}{0} s'}"/>
+        <Slider Name="WatchdogTime" Minimum="15" Maximum="180" TickFrequency="1" SmallChange="1" ValueChanged="Adjust" AutomationProperties.LabeledBy="{Binding ElementName=WatchdogLabel}"/>
+      </DockPanel>
+      <TextBlock Grid.Row="7" Grid.Column="2" Name="HotLabel" FontWeight="SemiBold">
+       <TextBlock.ToolTip><TextBlock MaxWidth="320" TextWrapping="Wrap" Text="A Hot reading immediately requests 100% duty. If a sensor is still Hot after this delay, the app requests an XCC restart."/></TextBlock.ToolTip>
+      </TextBlock>
+      <DockPanel Grid.Row="8" Grid.Column="2" Margin="0,3,0,14" TextElement.Foreground="#496177" TextElement.FontSize="12">
+        <TextBlock DockPanel.Dock="Left" VerticalAlignment="Center" Width="44" Text="{Binding ElementName=HotTime, Path=Minimum, StringFormat='{}{0} s'}"/>
+        <TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" TextAlignment="Right" Width="54" Text="{Binding ElementName=HotTime, Path=Maximum, StringFormat='{}{0} s'}"/>
+        <Slider Name="HotTime" Minimum="5" Maximum="300" TickFrequency="1" SmallChange="1" ValueChanged="Adjust" AutomationProperties.LabeledBy="{Binding ElementName=HotLabel}"/>
+      </DockPanel>
+      <TextBlock Grid.Row="9" Grid.Column="2" Name="DaysLabel" FontWeight="SemiBold">
+       <TextBlock.ToolTip><TextBlock MaxWidth="320" TextWrapping="Wrap" Text="How many days of readings to keep. Shortening this period deletes older daily log files on the next write."/></TextBlock.ToolTip>
+      </TextBlock>
+      <DockPanel Grid.Row="10" Grid.Column="2" Margin="0,3,0,14" TextElement.Foreground="#496177" TextElement.FontSize="12">
+        <TextBlock DockPanel.Dock="Left" VerticalAlignment="Center" Width="44" Text="{Binding ElementName=Retention, Path=Minimum, StringFormat='{}{0} d'}"/>
+        <TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" TextAlignment="Right" Width="54" Text="{Binding ElementName=Retention, Path=Maximum, StringFormat='{}{0} d'}"/>
+        <Slider Name="Retention" Minimum="1" Maximum="30" TickFrequency="1" SmallChange="1" ValueChanged="Adjust" AutomationProperties.LabeledBy="{Binding ElementName=DaysLabel}"/>
+      </DockPanel>
+     </Grid>
+     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+      <Button Name="SaveSettings" Content="Save settings" Click="Save" ToolTipService.ShowOnDisabled="True"/>
+      <Button Content="Reset defaults" Click="Reset" Background="#476175" Margin="10,0"/>
+      <Button Content="Discard changes" Click="Discard" Background="#476175"/>
+     </StackPanel>
+     <TextBlock Margin="0,4,0,0" TextWrapping="Wrap" Name="Hint"/>
+    </StackPanel></ScrollViewer>
+   </Border>
+   </Grid>
+  </DockPanel>
+ </DockPanel>
+</Window>
