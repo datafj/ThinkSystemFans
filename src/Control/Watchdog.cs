@@ -42,8 +42,9 @@ sealed class Watchdog : IDisposable
         if(watchdogSeconds is int value)seconds.Write(0,value);
         pulse.Set();
     }
-    public void Dispose()=>Finish(false);
-    public void ExitWithoutRestore()=>Finish(true);
+    // Never turn ordinary cleanup or an exception into a restart request.
+    public void Dispose()=>Finish(true);
+    public void RequestRestore()=>Finish(false);
     void Finish(bool exiting)
     {
         bool lost=active && process!.HasExited && !stop.WaitOne(0);

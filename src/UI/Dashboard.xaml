@@ -216,7 +216,7 @@
       <StackPanel Grid.Column="2">
        <TextBlock Style="{StaticResource Heading}" Text="How thresholds work"/>
        <TextBlock TextWrapping="Wrap" Margin="0,0,0,12"><Bold Foreground="#C04132">Warm&#160;&#160;</Bold>At this temperature, adaptive control starts increasing fan speed after the wait set in Settings.</TextBlock>
-       <TextBlock TextWrapping="Wrap" Margin="0,0,0,12"><Bold Foreground="#87001F">Hot&#160;&#160;</Bold>Fans go to 100% immediately. If still Hot after the recovery delay in Settings, the app requests an XCC restart.</TextBlock>
+       <TextBlock TextWrapping="Wrap" Margin="0,0,0,12"><Bold Foreground="#87001F">Hot&#160;&#160;</Bold>Fans go to 100% immediately. If still Hot after the warning delay, the app warns you and keeps fans at 100%.</TextBlock>
        <TextBlock TextWrapping="Wrap" Margin="0,0,0,12"><Bold>Exhaust&#160;&#160;</Bold>These thresholds only change dashboard colors. Exhaust never controls fan speed.</TextBlock>
        <TextBlock TextWrapping="Wrap" Foreground="#496177" Text="Use whole degrees from 1 to 125. Warm must be lower than Hot. Saved changes apply to adaptive control on the next reading."/>
        <TextBlock Name="ProfileError" TextWrapping="Wrap" Margin="0,12,0,0" Foreground="#87001F" FontWeight="SemiBold"/>
@@ -329,7 +329,7 @@
         <Slider Name="WatchdogTime" Minimum="15" Maximum="180" TickFrequency="1" SmallChange="1" ValueChanged="Adjust" AutomationProperties.LabeledBy="{Binding ElementName=WatchdogLabel}"/>
       </DockPanel>
       <TextBlock Grid.Row="7" Grid.Column="2" Name="HotLabel" FontWeight="SemiBold">
-       <TextBlock.ToolTip><TextBlock MaxWidth="320" TextWrapping="Wrap" Text="A Hot reading immediately requests 100% duty. If a sensor is still Hot after this delay, the app requests an XCC restart."/></TextBlock.ToolTip>
+       <TextBlock.ToolTip><TextBlock MaxWidth="320" TextWrapping="Wrap" Text="A Hot reading immediately requests 100% duty. If a sensor is still Hot after this delay, the app displays a warning and maintains 100% duty."/></TextBlock.ToolTip>
       </TextBlock>
       <DockPanel Grid.Row="8" Grid.Column="2" Margin="0,3,0,14" TextElement.Foreground="#496177" TextElement.FontSize="12">
         <TextBlock DockPanel.Dock="Left" VerticalAlignment="Center" Width="44" Text="{Binding ElementName=HotTime, Path=Minimum, StringFormat='{}{0} s'}"/>

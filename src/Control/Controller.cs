@@ -7,6 +7,7 @@ sealed class Controller(bool demo, bool client, Action<Sample> publish)
     public static bool Elevated => new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator);
     readonly CancellationTokenSource quit=new();
     readonly AutoResetEvent wake=new(false);
+    readonly DriveMonitor.ControlScan drives=new(()=>Task.Run(DriveMonitor.Read));
     volatile bool requested;
     volatile Settings policy=Settings.Default;
     DutyMemory? memory;
@@ -118,12 +119,32 @@ sealed class Controller(bool demo, bool client, Action<Sample> publish)
             throw new InvalidDataException($"Sensor sample is {elapsedMs/1000.0:F1} seconds old (18-second limit).");
     }
 
+    internal static bool TrySetDuty(Action<int> write,int duty,Func<bool> cancelled,Action wait,out string? failure)
+    {
+        failure=null;
+        for(int attempt=1;attempt<=3;attempt++)
+        {
+            if(cancelled())return false;
+            try {write(duty);return true;}
+            catch(Exception ex)
+            {
+                if(attempt==3)
+                {
+                    failure=$"Fan command failed three times. {ex.Message}";
+                    return false;
+                }
+                wait();
+            }
+        }
+        return false;
+    }
+
     void Control(Ipmi bmc,ServerInfo server)
     {
         var guard=new Watchdog();
         int? last=null;
         string reason="Stopped.";
-        bool cleanExit=false;
+        bool cleanExit=false,commandsFailed=false;
         var initial=policy;
         var adaptive=new AdaptiveControl(initial,memory?.StartingDuty(initial));
         Sample? previous=null;
@@ -133,23 +154,48 @@ sealed class Controller(bool demo, bool client, Action<Sample> publish)
             while(requested && !quit.IsCancellationRequested)
             {
                 long start=Environment.TickCount64;
-                var rows=bmc.ReadAll();
-                if(!requested || quit.IsCancellationRequested)break;
                 var settings=policy;
-                adaptive.UpdateSettings(settings);
-                var (duty,action)=adaptive.Step(rows,Environment.TickCount64);
+                Reading[] rows=[];
+                int duty;
+                string action;
+                try
+                {
+                    rows=last==null?bmc.ReadAll():bmc.ReadAll(()=>drives.Read(3500));
+                    CheckSampleAge(Environment.TickCount64-start);
+                    adaptive.UpdateSettings(settings);
+                    (duty,action)=adaptive.Step(rows,Environment.TickCount64);
+                }
+                catch(Exception ex) when(last!=null)
+                {
+                    // Never lower duty on a stale sample or abandon an active
+                    // override because monitoring failed. Retry on the next poll.
+                    rows=[];
+                    (duty,action)=adaptive.FullSpeed(Environment.TickCount64,ex.Message);
+                }
                 if(!requested || quit.IsCancellationRequested)break;
-                if(last==null)guard.Start(watchdogSeconds:settings.WatchdogSeconds);
+                if(last==null)
+                {
+                    guard.Start(watchdogSeconds:settings.WatchdogSeconds);
+                    CheckSampleAge(Environment.TickCount64-start);
+                }
                 if(!requested || quit.IsCancellationRequested)break;
-                CheckSampleAge(Environment.TickCount64-start);
-                guard.Beat(settings.WatchdogSeconds);
                 if (last!=duty)
                 {
-                    if(quit.IsCancellationRequested)break;
-                    bmc.SetDuty(duty);
+                    bool Cancelled()
+                    {
+                        if(!requested || quit.IsCancellationRequested)return true;
+                        guard.Beat(settings.WatchdogSeconds);
+                        return false;
+                    }
+                    if(!TrySetDuty(bmc.SetDuty,duty,Cancelled,()=>wake.WaitOne(500),out var failure))
+                    {
+                        if(failure!=null){commandsFailed=true;reason=failure;}
+                        break;
+                    }
                     adaptive.Written(Environment.TickCount64);
                     memory?.Save(duty,server:server);
                 }
+                else guard.Beat(settings.WatchdogSeconds);
                 last=duty;
                 var sample=new Sample(DateTimeOffset.Now,rows,duty,Action:action,Reason:adaptive.Reason,Server:server);
                 stable=SavedDuty.StablePair(previous,sample,settings.PollSeconds);
@@ -157,14 +203,14 @@ sealed class Controller(bool demo, bool client, Action<Sample> publish)
                 publish(sample);
                 wake.WaitOne(adaptive.Delay(start,Environment.TickCount64));
             }
-            cleanExit=quit.IsCancellationRequested && requested;
+            cleanExit=quit.IsCancellationRequested && requested && !commandsFailed;
         }
         catch(Exception ex){reason=ex.Message;}
         finally
         {
-            if(cleanExit)guard.ExitWithoutRestore();
+            if(!requested || commandsFailed)guard.RequestRestore();
             else guard.Dispose();
-            if(guard.ReleasedCleanly && stable && previous?.Duty is int confirmed &&
+            if(cleanExit && guard.ReleasedCleanly && stable && previous?.Duty is int confirmed &&
                 (DateTimeOffset.Now-previous.At).TotalSeconds>=0 &&
                 (DateTimeOffset.Now-previous.At).TotalSeconds<=policy.WatchdogSeconds)
                 memory?.Save(confirmed,true,server);

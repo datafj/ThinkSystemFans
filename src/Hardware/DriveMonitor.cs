@@ -25,6 +25,31 @@ static class DriveMonitor
 
     public static Reading[] Read()=>ReadWithRetry(ReadOnce,Thread.Sleep);
 
+    // The control loop must not wait on a hung Windows storage provider. Keep only
+    // one scan in flight and discard results that missed their original sample.
+    internal sealed class ControlScan(Func<Task<Reading[]>> start)
+    {
+        Task<Reading[]>? pending;
+
+        internal Reading[] Read(int budgetMs)
+        {
+            if(pending is not {IsCompleted:false})
+            {
+                if(pending is {IsFaulted:true})_ = pending.Exception;
+                try
+                {
+                    pending=start();
+                    if(pending.Wait(budgetMs))return pending.Result;
+                }
+                catch(Exception ex)
+                {
+                    return [new("Drive telemetry","°C",null,ex.GetBaseException().Message)];
+                }
+            }
+            return [new("Drive telemetry","°C",null,"Storage query timed out")];
+        }
+    }
+
     internal static bool ShouldMonitor(int bus,string? model,string? friendlyName) =>
         bus!=7 && !IsVirtual(bus,model,friendlyName);
 

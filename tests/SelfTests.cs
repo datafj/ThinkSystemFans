@@ -148,7 +148,11 @@ static class SelfTests
         Check(waiting.Step(hotRows,731000).Duty==100,"hot bypasses delay");
         waiting.Written(732000);
         Check(waiting.Step(hotRows,761999).Duty==100,"hot grace period");
-        Reject(()=>waiting.Step(hotRows,762000));
+        Check(waiting.Step(hotRows,762000)==(100,"Still Hot") && waiting.Reason!.Contains("CPU1 Temp"),
+            "persistent heat warns without stopping control");
+        Check(waiting.Step(hotRows,900000).Duty==100 && waiting.Delay(900000,900001)>0,
+            "persistent heat maintains full duty without busy polling");
+        Check(waiting.Step(normal,910000).Action=="Stable" && waiting.Reason==null,"heat warning clears");
         var emergency=new AdaptiveControl(policy);
         Check(emergency.Step(hotRows,0).Duty==100,"hot start");
         emergency.Step(normal,20000);
@@ -215,7 +219,7 @@ static class SelfTests
         pace.Written(151000);
         Check(pace.Delay(150000,151000)==12000,"Hot check before next normal poll");
         pace.UpdateSettings(tuned with{HotSeconds=10});
-        Reject(()=>pace.Step(hotRows,161000));
+        Check(pace.Step(hotRows,161000).Action=="Still Hot","custom warning delay");
         Check(SavedDuty.StablePair(prior,latest with{At=prior.At.AddSeconds(30)},30),"long poll stable pair");
         var folder=Directory.CreateTempSubdirectory("fan-history-");
         try
@@ -247,13 +251,45 @@ static class SelfTests
         Reject(()=>policy.Check([..cool,drives[2]]));
         Check(adaptive.Step([..cool,new("HDD 8","°C",30)],640000).Action=="Rechecked","healthy drive added");
         Check(adaptive.Step(cool,650000).Action=="Rechecked","drive removed");
-        Reject(()=>adaptive.Step([..cool,new("Drive telemetry","°C",null,"Windows error")],660000));
-        Reject(()=>adaptive.Step([..cool,new("HDD 8","°C",null,"unreadable")],660000));
+        var scanPending=new TaskCompletionSource<Reading[]>();
+        int launches=0;
+        var scan=new DriveMonitor.ControlScan(()=>++launches==1?scanPending.Task:Task.FromResult(cool));
+        Check(scan.Read(0).Single().Name=="Drive telemetry" && scan.Read(0).Single().Value==null && launches==1,
+            "bounded wait for storage with no overlapping scans");
+        scanPending.SetResult(hotRows);
+        Check(scan.Read(0)==cool && launches==2,"discard late drive results");
+        Reading[] Outage(Reading[] rows)=>[..rows.Where(r=>Settings.Group(r.Name)!="Drive"),
+            new("Drive telemetry","°C",null,"Timed out")];
+        var outage=Outage(cool);
+        Reject(()=>new AdaptiveControl(policy).Step(outage,0));
+        var transient=new AdaptiveControl(policy,61);
+        transient.Step(cool,0);
+        Check(transient.Step(outage,10000).Duty==61 && transient.Step(cool,20000).Duty==61 &&
+            transient.Step(outage,71000).Duty==61,"separate brief outages never accumulate");
+        Check(transient.Step(outage,131000).Duty==100,"continuous outage reaches full duty");
+        Check(transient.Step(Outage(hotRows),141000).Action=="Hot","Hot during drive fallback");
+        Check(transient.Step(Outage(hotRows),171000)==(100,"Still Hot"),"warning during outage");
+        var storage=new AdaptiveControl(policy with{CoolMinutes=1},61);
+        for(int t=0;t<60000;t+=10000)storage.Step(cool,t);
+        Check(storage.Step(outage,60000)==(61,"Sensor retry"),"no reduction when inventory times out");
+        Check(storage.Step([..cool,new("HDD 8","°C",null,"unreadable")],119999).Duty==61,
+            "partial failure does not reset outage");
+        Check(storage.Delay(119999,119999)==1,"schedule drive fallback");
+        Check(storage.Step(outage,120000)==(100,"Sensor fallback") &&
+            storage.Step(outage,240000).Duty==100,"stay at full duty without recovery");
+        for(int t=250000;t<310000;t+=10000)Check(storage.Step(cool,t).Duty==100,"fresh cooling interval");
+        Check(storage.Step(cool,310000).Duty==99,"resume gradual reductions");
+        var mixed=new AdaptiveControl(policy with{WaitSeconds=10,WarmSeconds=0},61);
+        mixed.Step(cool,0);
+        Check(mixed.Step(Outage(At("CPU1 Temp",66)),10000).Duty==66,"live Warm sensor during outage");
+        Check(mixed.Step(Outage(At("CPU1 Temp",80)),20000).Action=="Hot","Hot overrides drive grace");
+        Check(mixed.Step(Outage(At("CPU1 Temp",80)),50000)==(100,"Still Hot"),"Hot during drive retry");
+        Check(storage.Step(Outage(At("Fan 1 Tach",0)),320000)==(100,"Check sensors"),"zero tach requests full duty");
         var swap=new AdaptiveControl(policy);
         swap.Step(cool,0);
         Check(swap.Step([..cool,new("SSD 10","°C",70)],10000).Duty==100,"new Hot drive takes priority");
         swap.Step([..cool,new("SSD 10","°C",70),new("HDD 8","°C",37)],20000);
-        Reject(()=>swap.Step([..cool,new("SSD 10","°C",70)],40000));
+        Check(swap.Step([..cool,new("SSD 10","°C",70)],40000)==(100,"Still Hot"),"new SSD warning");
         Check(policy.Check(At("CPU2 Temp",65)).Warm!=null,"second CPU");
         static void Reject(Action a)
         {
@@ -281,7 +317,8 @@ static class SelfTests
         Reject(()=>policy.Check([..upgrade[..^1],upgrade[^1] with{Value=0}]));
         var withFans=new AdaptiveControl(policy);
         withFans.Step(upgrade,0);
-        Reject(()=>withFans.Step(upgrade[..^1],10000));
+        Check(withFans.Step(upgrade[..^1],10000)==(100,"Check sensors"),"lost fan requests full duty");
+        Check(withFans.Step(upgrade[..^1],20000).Duty==100,"lost fan remains supervised");
         Check(HardwareInventory.IsNvidiaGpu(@"PCI\VEN_10DE&DEV_1234",null, [@"PCI\CC_0302"]) &&
             !HardwareInventory.IsNvidiaGpu(@"PCI\VEN_10DE&DEV_1234","MEDIA", [@"PCI\CC_0403"]),"NVIDIA display functions");
         var withoutGpu=cool.Where(r=>Settings.Group(r.Name)!="GPU").ToArray();
@@ -289,8 +326,9 @@ static class SelfTests
         gpuControl.Step(withoutGpu,0);
         Check(gpuControl.Step([..withoutGpu,..Extras.GpuReadings(2,["37, A","76, B"])],10000).Action=="Waiting",
             "second GPU uses Warm profile");
-        Reject(()=>gpuControl.Step([..withoutGpu,..Extras.GpuReadings(2,["37, A"])],20000));
-        Check(gpuControl.Step(withoutGpu,30000).Action=="Rechecked","GPU removal");
+        Check(gpuControl.Step([..withoutGpu,..Extras.GpuReadings(2,["37, A"])],20000).Action=="Sensor retry","GPU grace");
+        Check(gpuControl.Step([..withoutGpu,new("GPU telemetry","°C",null,"Timeout")],80000).Duty==100,"GPU fallback");
+        Check(gpuControl.Step(withoutGpu,90000).Action=="Rechecked","GPU removal");
         var broken=sparse.Installed(cool.Where(r=>r.Name!="DIMM 6 Temp")
             .Select(r=>r.Name=="CPU1 Temp"?r with{Value=null,Error="Sensor failed"}:r));
         Check(broken.Single(r=>r.Name=="CPU1 Temp").Error=="Sensor failed" &&
@@ -328,7 +366,13 @@ static class SelfTests
             exhaust.Step(At("Exhaust Temp",90),20000).Duty==policy.Minimum &&
             exhaust.Step([..absent,new("Exhaust Temp","°C",null,"Unavailable")],30000).Duty==policy.Minimum &&
             exhaust.Step(absent,40000).Duty==policy.Minimum,"exhaust is telemetry only");
-        Reject(()=>policy.Check([..cool,new("Drive 8","°C",48)]));
+        Check(new AdaptiveControl(policy).Step([..cool,new("Drive 8","°C",48)],0).Duty==100,"unknown drive Hot");
+        var retryBoard=new AdaptiveControl(policy,42);
+        retryBoard.Step(cool,0);
+        Reading[] missingCpu=[cool[0] with{Value=null,Error="Failed"},..cool[1..]];
+        Check(retryBoard.Step(missingCpu,10000)==(42,"Sensor retry"),"hold on single missing CPU");
+        Check(retryBoard.Step(missingCpu,15000).Duty==100,"full duty on repeated missing CPU");
+        Check(retryBoard.Step(cool,20000).Action=="Stable","automatic sensor recovery");
         Reject(()=>policy.Check([cool[0] with{Value=0},..cool[1..]]));
         Reject(()=>policy.Check([..cool[..^1],cool[^1] with{Value=null}]));
         var live=new AdaptiveControl(policy);
@@ -339,7 +383,7 @@ static class SelfTests
         Check(live.Step(warmRows,20000).Duty==41,"updated wait and step without dropping duty");
         Check(live.Step(hotRows,30000).Duty==100,"hot overrides live settings");
         live.UpdateSettings(new(100,60,100,600));
-        Reject(()=>live.Step(hotRows,60000));
+        Check(live.Step(hotRows,60000)==(100,"Still Hot"),"warning after settings change");
         Check(new AdaptiveControl(new(0,1,1,10)).Step(normal,0).Duty==0,"zero minimum");
         Reject(()=>(policy with{Minimum=-1}).Validate());
         Reject(()=>(policy with{Minimum=101}).Validate());
@@ -353,6 +397,16 @@ static class SelfTests
         r[20]=128;Check(Ipmi.Decode(r,255)==-1,"signed reading");
         Controller.CheckSampleAge(18000);
         Reject(()=>Controller.CheckSampleAge(18001));
+        int writes=0;
+        void FailTwice(int duty){if(++writes<3)throw new IOException("IPMI busy");}
+        Check(Controller.TrySetDuty(FailTwice,100,()=>false,()=>{},out var failure) && writes==3 && failure==null,
+            "third command succeeds without restart");
+        writes=0;
+        Check(!Controller.TrySetDuty(_=>{writes++;throw new IOException("IPMI busy");},100,()=>false,()=>{},out failure)
+            && writes==3 && failure!=null,"three consecutive failures request restore");
+        writes=0;
+        Check(!Controller.TrySetDuty(FailTwice,100,()=>writes>0,()=>{},out failure)
+            && writes==1 && failure==null,"exit during retries does not request restore");
         using(var guard=new Watchdog())
         {
             guard.Start(true,180);
@@ -361,12 +415,12 @@ static class SelfTests
         }
         var stop=new Watchdog();
         stop.Start(true);
-        stop.Dispose();
+        stop.RequestRestore();
         Check(stop.Result.StartsWith("XCC restart requested"),"Watchdog stop");
         var exit=new Watchdog();
         exit.Start(true);
         exit.Beat();
-        exit.ExitWithoutRestore();
+        exit.Dispose();
         Check(exit.ReleasedCleanly && exit.Result.StartsWith("Watchdog stopped.") && !stop.ReleasedCleanly,"Exit leaves fan duty untouched");
         new Dashboard(true,false,true).SmokeTest();
     }

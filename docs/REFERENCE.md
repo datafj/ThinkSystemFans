@@ -18,7 +18,7 @@ A Windows x64 WPF monitor and experimental supervised fan controller for the Len
 |---|---:|---:|
 | Temperature polling | 10 s | 5–60 s |
 | Watchdog timeout | 25 s | 15–180 s |
-| Hot recovery delay | 30 s | 5–300 s |
+| Hot warning delay | 30 s | 5–300 s |
 | Cooling reduction | 1% | 1–100% of full duty |
 | Cooling margin | 2 °C | 0–10 °C |
 | Warm confirmation time | 30 s | 0–300 s |
@@ -63,13 +63,15 @@ Each poll checks Windows for NVIDIA display and 3D controllers. If present, the 
 
 The app excludes drives that Windows identifies as USB before checking temperatures. They do not appear on the Drives tab or in new history samples, and they do not participate in adaptive control.
 
-The app retries temporary Windows storage inventory errors for non-USB drives. If Windows still cannot report the internal inventory, adaptive control stops and requests recovery when active.
+Starting adaptive control requires complete drive readings. During control, the app waits up to 3.5 seconds for a drive scan and discards late results. It continues checking server temperatures and fan feedback while storage is unavailable.
+
+If the inventory query fails or a drive temperature is missing, **Sensor retry** prevents speed reductions. Warm and Hot readings still take effect. After 60 seconds of incomplete readings, **Sensor fallback** requests 100% and stays in adaptive control. A storage timeout alone does not restart XCC. Once readings return, the full cooling interval must pass before speed can decrease.
 
 Hottest SSD and Hottest HDD show the highest current valid reading, its Windows device ID and the number reporting out of the number detected. Hover over a drive row for the model and any error. Windows supplies the media type. Unclassified physical drives appear as Drive in the table and history and do not affect either card.
 
 The monitor excludes Windows virtual, file-backed virtual and Storage Spaces disks before polling. It also recognizes the ThinkSystem M.2 VD model presented as SATA. These virtual volumes do not enter the dashboard, new history or fan checks. Temperatures of physical members hidden by a RAID controller remain unknown. Physical disks on a RAID bus stay in the list even when their temperature is unavailable.
 
-The app polls up to three disks concurrently. Each disk gets a temperature check regardless of its position in the Windows inventory. The app queries Windows device temperature descriptors first. With administrator privileges it then tries read-only SMART attribute 194 through SCSI pass-through for matching ATA HDDs, followed by Windows storage reliability counters if needed. A controller may withhold readings or expose only a virtual disk. A dash indicates that no valid reading is available. SSD and HDD readings have separate Warm and Hot thresholds. A missing temperature on an enumerated non-USB drive blocks manual control. Verify physical coverage separately.
+The app polls up to three disks concurrently. Each disk gets a temperature check regardless of its position in the Windows inventory. The app queries Windows device temperature descriptors first. With administrator privileges it then tries read-only SMART attribute 194 through SCSI pass-through for matching ATA HDDs, followed by Windows storage reliability counters if needed. A controller may withhold readings or expose only a virtual disk. A dash indicates that no valid reading is available. SSD and HDD readings have separate Warm and Hot thresholds. A missing temperature on an enumerated non-USB drive blocks activation. Verify physical coverage separately.
 
 For a drive-only diagnostic run `& .\dist\ThinkSystemFans.exe --check-drives | Out-Null` in PowerShell and inspect `artifacts\drives.json`. This command does not contact XCC.
 
@@ -77,7 +79,7 @@ For a drive-only diagnostic run `& .\dist\ThinkSystemFans.exe --check-drives | O
 
 **Experimental. Live writes, watchdog recovery and actual cooling have not been validated on the server.** Never run unattended, alongside another controller, during firmware maintenance or when interruption of XCC is unacceptable. A persistent manual override can survive process exit. A Windows watchdog cannot protect against a frozen OS, power transitions, a blocked IPMI provider or simultaneous process failure.
 
-The elevated standalone app reads the Lenovo model from Windows and the controller firmware revision from IPMI. The header displays both. The Lenovo override command is unchanged. Confirm it is supported on the detected model and firmware before manual activation. Detection alone cannot establish compatibility. Automatic startup requires the model and firmware from the last stable session. Legacy duty files are recognized on the original ThinkSystem ST550 with XCC 10.40. The app cross-checks identified sockets and slots against Windows processor and memory counts. It requires a temperature for every installed CPU and DIMM, Ambient and PCH temperatures, system fan feedback and valid readings from every reported tachometer. The counts and slot numbers can vary. Duplicate labels, unconfirmed slots, missing readings and failed recognized sensors block control.
+The elevated standalone app reads the Lenovo model from Windows and the controller firmware revision from IPMI. The header displays both. The Lenovo override command is unchanged. Confirm it is supported on the detected model and firmware before manual activation. Detection alone cannot establish compatibility. Automatic startup requires the model and firmware from the last stable session. Legacy duty files are recognized on the original ThinkSystem ST550 with XCC 10.40. The app cross-checks identified sockets and slots against Windows processor and memory counts. It requires a temperature for every installed CPU and DIMM, Ambient and PCH temperatures, system fan feedback and valid readings from every reported tachometer. The counts and slot numbers can vary. Duplicate labels, unconfirmed slots, missing readings and failed recognized sensors block activation.
 
 ### Adaptive response
 
@@ -87,18 +89,18 @@ Automatic startup runs the same hardware, sensor and watchdog checks before issu
 
 Use **Settings** during control to edit the response. Click a slider track, drag its handle or use the arrow keys. **Save settings** applies changes on the next reading without resetting the Hot timer. Raising the minimum above the current duty raises the next request. Lowering it allows gradual reductions.
 
-- Start at the higher of the last saved duty and the configured minimum (0–100%, default 20%). With no valid save, manual activation starts at the minimum. Hot always takes priority. **Requests below 20% are unverified on this server. Fans may stall or stop.** A fan fault triggers recovery.
+- Start at the higher of the last saved duty and the configured minimum (0–100%, default 20%). With no valid save, manual activation starts at the minimum. Hot always takes priority. **Requests below 20% are unverified on this server. Fans may stall or stop.** A fan fault during control requests 100% and displays a warning.
 - **Warm** increases duty by five points by default, capped at 100%. The same sensor must stay Warm for 30 seconds, and 180 seconds must have passed since startup or the last duty change. These timers run concurrently. Each sensor has its own confirmation timer. A reading below Warm clears it. Set Warm confirmation time to zero to skip confirmation. On upgrade, the old 60-second default becomes 180 seconds. Other saved waits are preserved.
-- **Hot** immediately requests 100%, overriding all delays. If any reading remains Hot through the first check at or after the configured recovery delay at full duty (default 30 seconds), the controller stops and the watchdog requests an XCC restart. A sample with no Hot readings clears this timer.
+- **Hot** immediately requests 100%, overriding all delays. If readings remain Hot for the Hot warning delay (default 30 seconds), the dashboard shows a warning and the app sends a tray notification. Fans remain at 100% while Hot. A sample with no Hot readings clears this timer.
 - **Cooling margin** sets how far below Warm each control temperature must stay before the fans slow down. With Warm at 40 °C and a 2 °C margin, 39 °C holds the current duty and 38 °C or lower counts toward cooling. All sensors with control thresholds must meet their own targets for the cool time (default five minutes). Each reduction restarts the timer. A sampling gap over one and a half polling intervals resets both cooling and Warm confirmation.
-- Exhaust is shown on the dashboard and recorded in history. Its value, availability and presence have no effect on adaptive control. Unclassified non-USB drives retain a 48 °C stop limit.
-- Each poll re-enumerates physical disks and NVIDIA GPUs. When those lists change, valid readings are checked against their usual thresholds before control continues. The cool-down interval starts over. A Hot reading still takes immediate priority. Failed inventory queries, unreadable installed devices and loss of a monitored system fan or required board sensor still trigger recovery during active control.
+- Exhaust is shown on the dashboard and recorded in history. Its value, availability and presence have no effect on adaptive control. Unclassified non-USB drives count as Hot at 48 °C.
+- Each poll re-enumerates physical disks and NVIDIA GPUs. When those lists change, valid readings are checked against their usual thresholds before control continues. The cool-down interval starts over. A Hot reading still takes immediate priority. Missing GPU temperatures follow the same 60-second rule as missing drive readings. A missing board temperature prevents reductions and prompts a retry within five seconds. Two consecutive incomplete board readings, lost required sensors or invalid fan feedback request 100% while monitoring continues.
 
 The dashboard and sample log identify the sensor behind a Warm or Hot decision. The controller starts each session with fresh timers.
 
-The controller checks that the sensor sample is at most 18 seconds old before sending its watchdog heartbeat and applying a fan request. A dashboard freeze alone does not trigger recovery.
+During control, a failed monitoring cycle or a sample older than 18 seconds requests 100% and a fresh measurement on the next poll. A dashboard freeze alone does not trigger recovery.
 
-The watchdog must report ready first. Confirming **Restore XCC automatic**, a monitored fault, unexpected controller loss or a missing controller heartbeat for the configured timeout (default 25 seconds) triggers a request to cold-restart XCC. This can disconnect its console. The restore button works only for this app's active session. A normal **Exit** waits for the watchdog to acknowledge shutdown. It cannot cancel recovery already underway. **Verify automatic fan behavior independently**, including after a reported successful request. If a restart is unconfirmed, check cooling immediately. Never assume the override was cleared.
+The watchdog must report ready first. The only automatic XCC restart triggers are an unexpected app process exit, a watchdog timeout (default 25 seconds) and three consecutive failed attempts to write fan duty. The controller waits half a second between attempts. Confirming **Restore XCC automatic** also requests a cold restart. This can disconnect its console. The restore button works only for this app's active session. A normal **Exit** waits for the watchdog to acknowledge shutdown. It cannot cancel recovery already underway. **Verify automatic fan behavior independently**, including after a reported successful request. If a restart is unconfirmed, check cooling immediately. Never assume the override was cleared.
 
 ## Optional read-only Windows service
 

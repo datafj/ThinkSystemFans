@@ -143,5 +143,8 @@ partial class Dashboard
         if(draft.Minimum!=35 || !Dirty || !SaveSettings.IsEnabled)throw new Exception("Adaptive settings");
         Discard(this,new());
         if(Dirty)throw new Exception("Discard settings");
+        Display(sample with{At=DateTimeOffset.Now,Action="Still Hot",Duty=100,Reason="Check cooling immediately."},true);
+        if(Goal.Text!="Still Hot" || !Notice.Text.Contains("Check cooling immediately.") || Notice.FontWeight!=FontWeights.Bold)
+            throw new Exception("Persistent heat warning");
     }
 }

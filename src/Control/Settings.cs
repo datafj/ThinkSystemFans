@@ -79,7 +79,7 @@ record Settings(int Minimum,int CoolMinutes,int Increase,int WaitSeconds=180)
 
     public ThermalState Check(Reading[] rows) => Check(rows,out _);
 
-    internal ThermalState Check(Reading[] rows,out HashSet<string> inventory)
+    internal ThermalState Check(Reading[] rows,out HashSet<string> inventory,bool running=false)
     {
         Validate();
         // Exhaust is telemetry only, including when it disappears between samples.
@@ -109,12 +109,12 @@ record Settings(int Minimum,int CoolMinutes,int Increase,int WaitSeconds=180)
         {
             var group=Group(r.Name);
             if(group==null)continue;
+            if(running && r.Value==null)continue;
             if(!Valid(r))throw new InvalidDataException($"Check {r.Name}");
             var bands=Profiles.For(r.Name);
             if(bands.Hot==0)
             {
-                if(group=="Drive" && r.Value>=48)
-                    throw new InvalidDataException($"{r.Name} reached its stop limit at {r.Value} °C.");
+                if(group=="Drive" && r.Value>=48)hot??=r;
                 continue;
             }
             if(r.Value>=bands.Hot)hot??=r;

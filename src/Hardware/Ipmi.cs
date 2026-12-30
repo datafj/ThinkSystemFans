@@ -172,7 +172,7 @@ sealed class Ipmi : IDisposable
         throw new IOException("SDR traversal limit");
     }
 
-    public Reading[] ReadAll()
+    public Reading[] ReadAll(Func<Reading[]>? readDrives=null)
     {
         if (sensors.Count==0) Discover();
         List<Reading> rows=[];
@@ -189,6 +189,7 @@ sealed class Ipmi : IDisposable
             catch(Exception ex) { rows.Add(new(name,unit,null,ex.Message,sensorId)); }
         }
         rows.AddRange(Extras.Read());
+        rows.AddRange(readDrives==null?DriveMonitor.Read():readDrives());
         return hardware.Value.Installed(rows);
     }
 }
@@ -231,7 +232,6 @@ static class Extras
             }
         }
         catch(Exception ex){rows.Add(new("GPU telemetry","°C",null,ex.Message));}
-        rows.AddRange(DriveMonitor.Read());
         return rows.ToArray();
     }
 }

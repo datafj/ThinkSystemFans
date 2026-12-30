@@ -13,7 +13,7 @@ namespace ThinkSystemFans;
 
 partial class Dashboard : Window
 {
-    const string LowDutyWarning="Below 20% is unverified. Fans may stall and trigger an XCC restart.";
+    const string LowDutyWarning="Below 20% is unverified. Fans may stall. Check fan feedback.";
     static readonly string Folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"ThinkSystemFans");
     static readonly string Config=Path.Combine(Folder,"adaptive.json");
     readonly List<Sample> samples=[];
@@ -179,6 +179,9 @@ partial class Dashboard : Window
         else if(demo)PlatformLabel.Text="LENOVO   /   SIMULATION";
         else if(s.Sensors.Length>0)PlatformLabel.Text="Server identity unavailable";
         Record(s);
+        bool critical=s.Action=="Still Hot";
+        if(critical && current?.Action!="Still Hot" && !test && !exiting)
+            tray.ShowBalloonTip(10000,"Persistent overheating",s.Reason??"Check cooling immediately.",Forms.ToolTipIcon.Warning);
         current=s;
         stale=s.Sensors.Length==0;
         Elevate.Visibility=!demo&&!client&&!Controller.Elevated&&(stale||s.Error!=null)?Visibility.Visible:Visibility.Collapsed;
@@ -200,11 +203,11 @@ partial class Dashboard : Window
         eligible=false;
         try
         {
-            saved.Check(s.Sensors);
+            saved.Check(s.Sensors,out _,running:s.Duty!=null);
             eligible=!stale && issue==null && s.Server?.Supported==true;
             if(!demo && !client && !eligible && !stale)issue??="Control requires an identified Lenovo server and controller firmware.";
         }
-        catch(Exception ex){if(!stale)issue??=ex.Message;}
+        catch(Exception ex){if(!stale && s.Duty==null)issue??=ex.Message;}
         Goal.Text=s.Action??(stale?"No data":issue!=null?"Check":"Monitoring");
         Goal.ToolTip=issue??s.Reason??(s.Duty==null?"Adaptive control is off.":$"Requested duty {s.Duty}%");
         refreshing=true;
@@ -229,8 +232,11 @@ partial class Dashboard : Window
         static bool IsDisk(Reading r)=>Settings.Group(r.Name)=="Drive" && r.Name!="Drive telemetry";
         var faults=s.Sensors.Where(r=>!Settings.Valid(r) && !IsDisk(r)).Select(x=>x.Name+" "+(x.Error??"out of range")).Take(2);
         int missing=s.Sensors.Count(r=>IsDisk(r) && !Settings.Valid(r));
-        if(missing>0)faults=faults.Append($"Drive temperatures unavailable for {missing} of {s.Sensors.Count(IsDisk)}. Adaptive control requires complete readings.");
+        if(missing>0)faults=faults.Append($"Drive temperatures unavailable for {missing} of {s.Sensors.Count(IsDisk)}.");
         string status=demo?"Simulated data. Hardware access is disabled." :issue??s.Reason??"Select a sensor or fan to view its history.";
+        Notice.Foreground=critical?Brushes.DarkRed:new SolidColorBrush(Color.FromRgb(121,71,23));
+        Notice.FontWeight=critical?FontWeights.Bold:FontWeights.Normal;
+        if(critical && s.Reason!=null)status=s.Reason;
         Notice.Text=string.Join("   •   ",new[]{warning,status,memory.Warning,history.Error}.Concat(faults).Where(x=>!string.IsNullOrEmpty(x)).Distinct());
         UpdateButtons();
         DrawHistory();
@@ -331,7 +337,7 @@ partial class Dashboard : Window
         ConfirmLabel.Text=$"Warm confirmation time     {draft.WarmSeconds} s";
         PollLabel.Text=$"Temperature polling interval     {draft.PollSeconds} s";
         WatchdogLabel.Text=$"Watchdog timeout     {draft.WatchdogSeconds} s";
-        HotLabel.Text=$"Hot recovery delay     {draft.HotSeconds} s";
+        HotLabel.Text=$"Hot warning delay     {draft.HotSeconds} s";
         DaysLabel.Text=$"History retention     {draft.HistoryDays} "+(draft.HistoryDays==1?"day":"days");
         bool invalid=draft.WatchdogSeconds<draft.PollSeconds+10;
         SaveSettings.ToolTip=invalid?$"Increase the watchdog timeout to at least {draft.PollSeconds+10} s.":null;
@@ -381,7 +387,7 @@ partial class Dashboard : Window
         if(!Arm.IsEnabled || Dirty || ProfilesDirty || current?.Server is not {} server)return;
         if(saved.Minimum<20 && MessageBox.Show(this,LowDutyWarning+$" Continue with a {saved.Minimum}% minimum?",
             "Low fan duty",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
-        if(MessageBox.Show(this,$"{server.Caption}\nConfirm that this server and firmware support the Lenovo fan override command.\n\nStart adaptive fan control at {memory.StartingDuty(saved)}%? After a stable exit, the next normal launch resumes automatically. Warm increases wait {saved.WaitSeconds} seconds between steps. Hot immediately requests 100%. If still Hot after {saved.HotSeconds} seconds, recovery restarts XCC. Confirm cooling coverage and stop other controllers. Never leave unattended or run during firmware updates.\n\nRestore, monitored faults or heartbeat loss request an XCC cold restart. Recovery is unverified.\n\nExit stops supervision without restoring automatic control. Fans may stay at the last manual speed even if temperatures rise. Proceed?",
+        if(MessageBox.Show(this,$"{server.Caption}\nConfirm that this server and firmware support the Lenovo fan override command.\n\nStart adaptive fan control at {memory.StartingDuty(saved)}%? After a stable exit, the next normal launch resumes automatically. Warm increases wait {saved.WaitSeconds} seconds between steps. Hot immediately requests 100%. If still Hot after {saved.HotSeconds} seconds, a warning appears and fans stay at 100%. Confirm cooling coverage and stop other controllers. Never leave unattended or run during firmware updates.\n\nManual restore, application crashes, watchdog timeouts or three consecutive fan command failures request an XCC cold restart. Recovery is unverified.\n\nExit stops supervision without restoring automatic control. Fans may stay at the last manual speed even if temperatures rise. Proceed?",
             "Authorize fan override and XCC restart",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
         if(!Arm.IsEnabled || current?.Server!=server || DateTimeOffset.Now-current.At>TimeSpan.FromSeconds(saved.WatchdogSeconds))return;
         warning=null;
