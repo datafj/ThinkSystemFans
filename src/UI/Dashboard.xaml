@@ -57,7 +57,7 @@
    <TextBlock Name="Notice" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="#794717" Text="Discovering sensors…"/>
   </DockPanel>
   <DockPanel Margin="18,10,18,0">
-   <UniformGrid DockPanel.Dock="Top" Columns="6">
+   <UniformGrid DockPanel.Dock="Top" Columns="6" TextBlock.TextAlignment="Center">
     <UniformGrid.Resources>
      <Style TargetType="StackPanel"><Setter Property="VerticalAlignment" Value="Center"/></Style>
      <Style TargetType="TextBlock"><Setter Property="FontSize" Value="13"/></Style>
@@ -66,7 +66,7 @@
     <Border Style="{StaticResource Card}"><StackPanel><TextBlock Text="Hottest DIMM"/><TextBlock Style="{StaticResource Metric}" Name="Dimm"/><TextBlock Name="DimmDetail" Foreground="#496177" FontSize="12"/></StackPanel></Border>
     <Border Style="{StaticResource Card}"><StackPanel><TextBlock Text="Hottest SSD"/><TextBlock Style="{StaticResource Metric}" Name="Ssd"/><TextBlock Name="SsdDetail" Foreground="#496177" FontSize="12"/></StackPanel></Border>
     <Border Style="{StaticResource Card}"><StackPanel><TextBlock Text="Hottest HDD"/><TextBlock Style="{StaticResource Metric}" Name="Hdd"/><TextBlock Name="HddDetail" Foreground="#496177" FontSize="12"/></StackPanel></Border>
-    <Border Style="{StaticResource Card}"><StackPanel><TextBlock Text="Cooling status"/><Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left"><TextBlock Style="{StaticResource Metric}" FontSize="22" Name="Goal" Text="Waiting"/></Viewbox></StackPanel></Border>
+    <Border Style="{StaticResource Card}"><StackPanel><TextBlock Text="Cooling status"/><Viewbox StretchDirection="DownOnly" HorizontalAlignment="Center"><TextBlock Style="{StaticResource Metric}" FontSize="22" Name="Goal" Text="Waiting"/></Viewbox></StackPanel></Border>
     <Border Style="{StaticResource Card}"><StackPanel><TextBlock Text="Requested duty"/><TextBlock Style="{StaticResource Metric}" Name="Duty"/></StackPanel></Border>
    </UniformGrid>
    <DockPanel DockPanel.Dock="Top" Margin="6,7">
