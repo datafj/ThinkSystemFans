@@ -23,7 +23,29 @@ static class DriveMonitor
             RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
     }
 
-    public static Reading[] Read()
+    public static Reading[] Read()=>ReadWithRetry(ReadOnce,Thread.Sleep);
+
+    internal static bool ShouldMonitor(int bus,string? model,string? friendlyName) =>
+        bus!=7 && !IsVirtual(bus,model,friendlyName);
+
+    // Windows can temporarily fail the whole storage query during hot-plug.
+    // Retry a fresh inventory, never substitute stale temperatures or reset the watchdog.
+    internal static Reading[] ReadWithRetry(Func<Reading[]> read,Action<int> wait)
+    {
+        long start=Environment.TickCount64;
+        for(int attempt=0;;attempt++)
+        {
+            try {return read();}
+            catch(Exception ex)
+            {
+                if(attempt>=2 || Environment.TickCount64-start>=4000)
+                    return [new("Drive telemetry","°C",null,ex.GetBaseException().Message.Trim())];
+                wait(attempt==0?350:900);
+            }
+        }
+    }
+
+    static Reading[] ReadOnce()
     {
         List<CimInstance> disks=[];
         try
@@ -32,17 +54,18 @@ static class DriveMonitor
             using var session=CimSession.Create(null);
             using var timeout=new CimOperationOptions{Timeout=TimeSpan.FromSeconds(3)};
             var numbers=new Dictionary<uint,string>();
-            foreach(var d in session.EnumerateInstances(Storage,"MSFT_Disk",timeout))
+            // Apply the same Windows BusTypeUsb filter to both halves of the identity match.
+            const string filter="BusType <> 7 OR BusType IS NULL";
+            foreach(var d in session.QueryInstances(Storage,"WQL","SELECT * FROM MSFT_Disk WHERE "+filter,timeout))
                 using(d)
                     if(Field(d,"Number") is uint number && Field(d,"UniqueId") is string uid && !string.IsNullOrWhiteSpace(uid))
                         numbers[number]=uid.Trim();
-            disks.AddRange(session.EnumerateInstances(Storage,"MSFT_PhysicalDisk",timeout));
-            if(disks.Count==0)throw new IOException("No physical drives reported by Windows.");
-            var physical=disks.Where(d=>!IsVirtual(Convert.ToInt32(Field(d,"BusType")),
+            disks.AddRange(session.QueryInstances(Storage,"WQL","SELECT * FROM MSFT_PhysicalDisk WHERE "+filter,timeout));
+            if(disks.Count==0)throw new IOException("No non-USB drives reported by Windows.");
+            var physical=disks.Where(d=>ShouldMonitor(Convert.ToInt32(Field(d,"BusType")),
                 Field(d,"Model")?.ToString(),Field(d,"FriendlyName")?.ToString())).ToArray();
             return Poll(physical,disk=>ReadDisk(disk,numbers,elevated));
         }
-        catch(Exception ex){return [new("Drive telemetry","°C",null,ex.Message.Trim())];}
         finally {foreach(var disk in disks)disk.Dispose();}
     }
 

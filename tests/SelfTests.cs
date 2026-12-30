@@ -69,6 +69,16 @@ static class SelfTests
         smart[7]++;
         Check(DriveMonitor.SmartTemperature(smart)==null,"SMART checksum");
         var cool=Controller.Demo(DateTimeOffset.Now).Sensors.Select(x=>x with{Value=21}).ToArray();
+        Check(!DriveMonitor.ShouldMonitor(7,"ATA HDD",null) && !DriveMonitor.ShouldMonitor(7,null,null) &&
+            !DriveMonitor.ShouldMonitor(7,"SSD",null) && DriveMonitor.ShouldMonitor(8,"ATA HDD",null) &&
+            DriveMonitor.ShouldMonitor(17,"SSD",null),"exclude USB before temperature queries");
+        int tries=0;
+        var recovered=DriveMonitor.ReadWithRetry(()=>++tries<3?throw new IOException("Device change"):cool,_=>{});
+        Check(tries==3 && recovered==cool,"fresh inventory after transient hot-plug errors");
+        tries=0;
+        var failedInventory=DriveMonitor.ReadWithRetry(()=>{tries++;throw new IOException("Unavailable");},_=>{});
+        Check(tries==3 && failedInventory.Single().Error=="Unavailable","persistent drive inventory failure");
+        Reject(()=>policy.Check([..cool,..failedInventory]));
         var adaptive=new AdaptiveControl(policy);
         Reading[] At(string name,double value)=>cool.Select(r=>r.Name==name?r with{Value=value}:r).ToArray();
         var normal=At("SSD 9",47);

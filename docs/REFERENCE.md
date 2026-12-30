@@ -61,11 +61,15 @@ Each poll checks Windows for NVIDIA display and 3D controllers. If present, the 
 
 ### Drive temperatures
 
+The app excludes drives that Windows identifies as USB before checking temperatures. They do not appear on the Drives tab or in new history samples, and they do not participate in adaptive control.
+
+The app retries temporary Windows storage inventory errors for non-USB drives. If Windows still cannot report the internal inventory, adaptive control stops and requests recovery when active.
+
 Hottest SSD and Hottest HDD show the highest current valid reading, its Windows device ID and the number reporting out of the number detected. Hover over a drive row for the model and any error. Windows supplies the media type. Unclassified physical drives appear as Drive in the table and history and do not affect either card.
 
 The monitor excludes Windows virtual, file-backed virtual and Storage Spaces disks before polling. It also recognizes the ThinkSystem M.2 VD model presented as SATA. These virtual volumes do not enter the dashboard, new history or fan checks. Temperatures of physical members hidden by a RAID controller remain unknown. Physical disks on a RAID bus stay in the list even when their temperature is unavailable.
 
-The app polls up to three disks concurrently. Each disk gets a temperature check regardless of its position in the Windows inventory. The app queries Windows device temperature descriptors first. With administrator privileges it then tries read-only SMART attribute 194 through SCSI pass-through for matching ATA HDDs, followed by Windows storage reliability counters if needed. A controller may withhold readings or expose only a virtual disk. A dash indicates that no valid reading is available. SSD and HDD readings have separate Warm and Hot thresholds. A missing temperature on an enumerated drive blocks manual control. Verify physical coverage separately.
+The app polls up to three disks concurrently. Each disk gets a temperature check regardless of its position in the Windows inventory. The app queries Windows device temperature descriptors first. With administrator privileges it then tries read-only SMART attribute 194 through SCSI pass-through for matching ATA HDDs, followed by Windows storage reliability counters if needed. A controller may withhold readings or expose only a virtual disk. A dash indicates that no valid reading is available. SSD and HDD readings have separate Warm and Hot thresholds. A missing temperature on an enumerated non-USB drive blocks manual control. Verify physical coverage separately.
 
 For a drive-only diagnostic run `& .\dist\ThinkSystemFans.exe --check-drives | Out-Null` in PowerShell and inspect `artifacts\drives.json`. This command does not contact XCC.
 
@@ -87,7 +91,7 @@ Use **Settings** during control to edit the response. Click a slider track, drag
 - **Warm** increases duty by five points by default, capped at 100%. The same sensor must stay Warm for 30 seconds, and 180 seconds must have passed since startup or the last duty change. These timers run concurrently. Each sensor has its own confirmation timer. A reading below Warm clears it. Set Warm confirmation time to zero to skip confirmation. On upgrade, the old 60-second default becomes 180 seconds. Other saved waits are preserved.
 - **Hot** immediately requests 100%, overriding all delays. If any reading remains Hot through the first check at or after the configured recovery delay at full duty (default 30 seconds), the controller stops and the watchdog requests an XCC restart. A sample with no Hot readings clears this timer.
 - **Cooling margin** sets how far below Warm each control temperature must stay before the fans slow down. With Warm at 40 °C and a 2 °C margin, 39 °C holds the current duty and 38 °C or lower counts toward cooling. All sensors with control thresholds must meet their own targets for the cool time (default five minutes). Each reduction restarts the timer. A sampling gap over one and a half polling intervals resets both cooling and Warm confirmation.
-- Exhaust is shown on the dashboard and recorded in history. Its value, availability and presence have no effect on adaptive control. Unclassified drives retain a 48 °C stop limit.
+- Exhaust is shown on the dashboard and recorded in history. Its value, availability and presence have no effect on adaptive control. Unclassified non-USB drives retain a 48 °C stop limit.
 - Each poll re-enumerates physical disks and NVIDIA GPUs. When those lists change, valid readings are checked against their usual thresholds before control continues. The cool-down interval starts over. A Hot reading still takes immediate priority. Failed inventory queries, unreadable installed devices and loss of a monitored system fan or required board sensor still trigger recovery during active control.
 
 The dashboard and sample log identify the sensor behind a Warm or Hot decision. The controller starts each session with fresh timers.

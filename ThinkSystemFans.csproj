@@ -9,6 +9,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>true</SelfContained>
+    <!-- The bundled GitHub Source Link provider rejects SHA-256 commit IDs. -->
+    <EnableSourceLink>false</EnableSourceLink>
     <DefaultItemExcludes>$(DefaultItemExcludes);.local/**;dist/**;artifacts/**</DefaultItemExcludes>
   </PropertyGroup>
   <ItemGroup>
