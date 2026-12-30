@@ -74,7 +74,6 @@ partial class Dashboard : Window
         };
         Closed+=(_,_)=>{timer.Stop();tray.Visible=false;tray.Icon?.Dispose();tray.Dispose();};
         timer.Tick+=(_,_)=>{
-            controller.UiTick=Environment.TickCount64;
             if(current!=null && !stale && DateTimeOffset.Now-current.At>TimeSpan.FromSeconds(saved.WatchdogSeconds))
                 Display(new(DateTimeOffset.Now,[],null,$"No fresh sample for {saved.WatchdogSeconds} seconds. Verify cooling."));
             UpdateButtons();

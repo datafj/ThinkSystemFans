@@ -20,7 +20,6 @@ sealed class Controller(bool demo, bool client, Action<Sample> publish)
         allowResume=resume;
     }
     public volatile bool Running;
-    public long UiTick=Environment.TickCount64;
     public bool Pending => Running || requested;
     ServerInfo? approved;
     public void Start(Settings settings,ServerInfo server)
@@ -113,6 +112,12 @@ sealed class Controller(bool demo, bool client, Action<Sample> publish)
         }
         finally {ipmi?.Dispose();mutex?.ReleaseMutex();}
     }
+    internal static void CheckSampleAge(long elapsedMs)
+    {
+        if(elapsedMs>18000)
+            throw new InvalidDataException($"Sensor sample is {elapsedMs/1000.0:F1} seconds old (18-second limit).");
+    }
+
     void Control(Ipmi bmc,ServerInfo server)
     {
         var guard=new Watchdog();
@@ -136,8 +141,7 @@ sealed class Controller(bool demo, bool client, Action<Sample> publish)
                 if(!requested || quit.IsCancellationRequested)break;
                 if(last==null)guard.Start(watchdogSeconds:settings.WatchdogSeconds);
                 if(!requested || quit.IsCancellationRequested)break;
-                if (Environment.TickCount64-UiTick>5000 || Environment.TickCount64-start>18000)
-                    throw new IOException("Stale dashboard or sensor sample.");
+                CheckSampleAge(Environment.TickCount64-start);
                 guard.Beat(settings.WatchdogSeconds);
                 if (last!=duty)
                 {

@@ -96,7 +96,9 @@ Use **Settings** during control to edit the response. Click a slider track, drag
 
 The dashboard and sample log identify the sensor behind a Warm or Hot decision. The controller starts each session with fresh timers.
 
-The watchdog must report ready first. Confirming **Restore XCC automatic**, a monitored fault, unexpected controller loss or a missing heartbeat for the configured timeout (default 25 seconds) triggers a request to cold-restart XCC. This can disconnect its console. The restore button works only for this app's active session. A normal **Exit** waits for the watchdog to acknowledge shutdown. It cannot cancel recovery already underway. **Verify automatic fan behavior independently**, including after a reported successful request. If a restart is unconfirmed, check cooling immediately. Never assume the override was cleared.
+The controller checks that the sensor sample is at most 18 seconds old before sending its watchdog heartbeat and applying a fan request. A dashboard freeze alone does not trigger recovery.
+
+The watchdog must report ready first. Confirming **Restore XCC automatic**, a monitored fault, unexpected controller loss or a missing controller heartbeat for the configured timeout (default 25 seconds) triggers a request to cold-restart XCC. This can disconnect its console. The restore button works only for this app's active session. A normal **Exit** waits for the watchdog to acknowledge shutdown. It cannot cancel recovery already underway. **Verify automatic fan behavior independently**, including after a reported successful request. If a restart is unconfirmed, check cooling immediately. Never assume the override was cleared.
 
 ## Optional read-only Windows service
 

@@ -351,6 +351,8 @@ static class SelfTests
         byte[] r=new byte[50];r[24]=10;r[29]=240;
         Check(Ipmi.Decode(r,31)==31,"decode");
         r[20]=128;Check(Ipmi.Decode(r,255)==-1,"signed reading");
+        Controller.CheckSampleAge(18000);
+        Reject(()=>Controller.CheckSampleAge(18001));
         using(var guard=new Watchdog())
         {
             guard.Start(true,180);
