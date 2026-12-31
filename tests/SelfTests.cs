@@ -152,7 +152,32 @@ static class SelfTests
             "persistent heat warns without stopping control");
         Check(waiting.Step(hotRows,900000).Duty==100 && waiting.Delay(900000,900001)>0,
             "persistent heat maintains full duty without busy polling");
-        Check(waiting.Step(normal,910000).Action=="Stable" && waiting.Reason==null,"heat warning clears");
+        Check(waiting.Step(normal,910000).Action=="Recovering" && waiting.Reason!.Contains("29%"),"heat warning clears");
+        var afterHot=new AdaptiveControl(policy,55);
+        afterHot.Step(normal,0);
+        afterHot.Step(At("SSD 9",71),10000);
+        afterHot.Step(At("SSD 9",73),20000);
+        for(int sec=0;sec<=1080;sec+=10)
+        {
+            var step=afterHot.Step(normal,30000+sec*1000);
+            int expected=sec<300?100:sec<780?95-5*((sec-300)/60):sec<1080?55:54;
+            Check(step.Duty==expected,$"post-Hot cooling at {sec}s");
+            if(sec==780)Check(step.Action=="Recovered","stop exactly at previous duty");
+        }
+        var interrupted=new AdaptiveControl(policy with{CoolMinutes=1},87);
+        interrupted.Step(hotRows,0);
+        for(int t=10;t<=70;t+=10)interrupted.Step(normal,t*1000);
+        Check(interrupted.Step(At("SSD 9",59),80000).Duty==95,"near Warm pauses accelerated cooling");
+        for(int t=90;t<150;t+=10)Check(interrupted.Step(normal,t*1000).Duty==95,"restart cool interval");
+        Check(interrupted.Step(normal,150000).Duty==90,"resume after stabilization");
+        Check(interrupted.Step(hotRows,160000).Duty==100,"reheat immediately returns to full duty");
+        for(int t=170;t<350;t+=10)interrupted.Step(normal,t*1000);
+        Check(interrupted.Step(normal,350000)==(87,"Recovered"),"reheat preserves target and clamps last step");
+        var floorAfterHot=new AdaptiveControl(policy,55);
+        floorAfterHot.Step(hotRows,0);
+        floorAfterHot.UpdateSettings(policy with{Minimum=98,CoolMinutes=1});
+        for(int t=10;t<70;t+=10)floorAfterHot.Step(normal,t*1000);
+        Check(floorAfterHot.Step(normal,70000)==(98,"Recovered"),"raised minimum during recovery");
         var emergency=new AdaptiveControl(policy);
         Check(emergency.Step(hotRows,0).Duty==100,"hot start");
         emergency.Step(normal,20000);

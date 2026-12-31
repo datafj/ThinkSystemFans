@@ -28,6 +28,7 @@ This app automatically adjusts fan speed based on temperature readings.
 - Fans slow down gradually once all control temperatures stay at least **2°C below Warm** by default. Closer to Warm, the fans hold their speed.
 - By default, one sensor must stay **Warm** for 30 seconds before fans speed up. The app waits at least 180 seconds between increases.
 - **Hot** temperatures immediately request 100% fan speed. If temperatures stay Hot for 30 seconds by default, the app displays a warning and keeps fans at 100%.
+- After a Hot event, the app waits for the configured cool time, then reduces duty by 5 percentage points per minute toward the previous speed. Normal reductions resume from there.
 - If drive or GPU temperatures become unavailable, fans can speed up but cannot slow down. After 60 seconds the app requests 100% until readings return.
 - During adaptive control, the app requests an automatic XCC restart only if the app process exits unexpectedly, the watchdog times out, or three consecutive fan-speed commands fail.
 

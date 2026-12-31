@@ -272,7 +272,7 @@
         <Slider Name="CoolingMargin" Minimum="0" Maximum="10" TickFrequency="1" SmallChange="1" ValueChanged="Adjust" AutomationProperties.LabeledBy="{Binding ElementName=MarginLabel}"/>
       </DockPanel>
       <TextBlock Grid.Row="5" Grid.Column="0" Name="WaitLabel" FontWeight="SemiBold">
-       <TextBlock.ToolTip><TextBlock MaxWidth="320" TextWrapping="Wrap" Text="All control temperatures must stay below Warm by the cooling margin for this long before each reduction. Moving closer to Warm restarts the timer."/></TextBlock.ToolTip>
+       <TextBlock.ToolTip><TextBlock MaxWidth="320" TextWrapping="Wrap" Text="All control temperatures must stay below Warm by the cooling margin for this long before normal reductions or the first reduction after Hot. Moving closer to Warm restarts the timer."/></TextBlock.ToolTip>
       </TextBlock>
       <DockPanel Grid.Row="6" Grid.Column="0" Margin="0,3,0,14" TextElement.Foreground="#496177" TextElement.FontSize="12">
         <TextBlock DockPanel.Dock="Left" VerticalAlignment="Center" Width="44" Text="{Binding ElementName=WaitMinutes, Path=Minimum, StringFormat='{}{0} min'}"/>
@@ -280,7 +280,7 @@
         <Slider Name="WaitMinutes" Minimum="1" Maximum="60" TickFrequency="1" SmallChange="1" ValueChanged="Adjust" AutomationProperties.LabeledBy="{Binding ElementName=WaitLabel}"/>
       </DockPanel>
       <TextBlock Grid.Row="7" Grid.Column="0" Name="ReduceLabel" FontWeight="SemiBold">
-       <TextBlock.ToolTip><TextBlock MaxWidth="320" TextWrapping="Wrap" Text="How much duty drops after each cool period. A 5% reduction takes 40% to 35%, stopping at the minimum duty."/></TextBlock.ToolTip>
+       <TextBlock.ToolTip><TextBlock MaxWidth="320" TextWrapping="Wrap" Text="How much duty drops after each normal cool period. After Hot, fans first slow by 5% per minute toward the previous duty while temperatures stay cool."/></TextBlock.ToolTip>
       </TextBlock>
       <DockPanel Grid.Row="8" Grid.Column="0" Margin="0,3,0,14" TextElement.Foreground="#496177" TextElement.FontSize="12">
         <TextBlock DockPanel.Dock="Left" VerticalAlignment="Center" Width="44" Text="{Binding ElementName=ReduceStep, Path=Minimum, StringFormat='{}{0}%'}"/>

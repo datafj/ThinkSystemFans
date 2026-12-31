@@ -4,6 +4,9 @@ namespace ThinkSystemFans;
 sealed class AdaptiveControl(Settings settings,int? startingDuty=null)
 {
     int duty=Math.Max(settings.Minimum,startingDuty??0);
+    const int RecoveryStep=5;
+    const long RecoveryIntervalMs=60000;
+    int? beforeHot;
     long? coolSince,hotSince,lastAt,lastChange;
     const long PeripheralGraceMs=60000;
     long? missingSince;
@@ -79,11 +82,13 @@ sealed class AdaptiveControl(Settings settings,int? startingDuty=null)
             warmSince.Clear();
         }
         lastAt=now;
-        lastChange??=now;
         Reason=null;
 
         if(state.Hot is {} hot)
         {
+            // A second spike before recovery completes must not replace the
+            // original target with a temporarily elevated request.
+            if(duty<100 && (lastChange!=null || startingDuty!=null))beforeHot??=duty;
             warmSince.Clear();
             coolSince=null;
             hotSince??=now;
@@ -99,6 +104,7 @@ sealed class AdaptiveControl(Settings settings,int? startingDuty=null)
             return (duty,"Hot");
         }
         hotSince=null;
+        lastChange??=now;
         if(repeated)return FullSpeed(now,$"{missingTemp!.Name} is still unavailable");
         if(missingSince is long since && now-since>=PeripheralGraceMs)
         {
@@ -157,7 +163,34 @@ sealed class AdaptiveControl(Settings settings,int? startingDuty=null)
             Reason="Hardware changed. Updated sensors and verified cooling feedback.";
             return (duty,"Rechecked");
         }
-        if(duty>settings.Minimum && now-coolSince.Value>=settings.CoolMinutes*60000L)
+        bool cooled=now-coolSince.Value>=settings.CoolMinutes*60000L;
+        if(beforeHot is int previous)
+        {
+            int target=Math.Max(previous,settings.Minimum);
+            if(duty<=target)beforeHot=null;
+            else
+            {
+                // Keep the continuous cool interval across accelerated steps.
+                // All existing pauses (including missing readings) reset it.
+                if(cooled && now-changedAt>=RecoveryIntervalMs)
+                {
+                    duty=Math.Max(target,duty-RecoveryStep);
+                    lastChange=now;
+                    if(duty==target)
+                    {
+                        beforeHot=null;
+                        coolSince=now;
+                        Reason=$"Returned to {duty}% after Hot. Normal reductions resume after the next cool interval.";
+                        return (duty,"Recovered");
+                    }
+                }
+                Reason=cooled
+                    ?$"Returning to {target}% after Hot. Reducing by {RecoveryStep}% per minute while cool."
+                    :$"Waiting for {settings.CoolMinutes} min of cooling before returning to {target}% after Hot.";
+                return (duty,"Recovering");
+            }
+        }
+        if(duty>settings.Minimum && cooled)
         {
             duty=Math.Max(settings.Minimum,duty-settings.Reduction);
             coolSince=lastChange=now;
